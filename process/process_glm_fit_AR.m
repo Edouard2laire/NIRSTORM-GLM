@@ -105,8 +105,8 @@ function OutputFiles = Run(sProcess, sInputs)
 
         sDataOut = repmat(db_template('resultsmat'), 1, length(selected_event_names));
         for iEvent = 1:length(selected_event_names)
-            sDataOut(iEvent).ImageGridAmp = zeros(size(sCortex.Vertices, 1), length(sHRF.time));
-            sDataOut(iEvent).Std = zeros(size(sCortex.Vertices, 1), length(sHRF.time));
+            sDataOut(iEvent).ImageGridAmp = zeros(length(sRois), length(sHRF.time));
+            sDataOut(iEvent).Std = zeros(length(sRois), length(sHRF.time));
             sDataOut(iEvent).Time = sHRF.time;
             sDataOut(iEvent).Atlas =  sAtlas;
             sDataOut(iEvent).Comment = sprintf('HRF %s - %s', selected_event_names{iEvent}, data_type);
@@ -116,14 +116,14 @@ function OutputFiles = Run(sProcess, sInputs)
 
 
         sDataOut_beta = db_template('resultsmat');
-        sDataOut_beta.ImageGridAmp = zeros(size(sCortex.Vertices, 1), length(selected_event_names)*sHRF.nComponnent);
-        sDataOut_beta.Std = zeros(size(sCortex.Vertices, 1), length(selected_event_names)*sHRF.nComponnent, length(selected_event_names)*sHRF.nComponnent);
+        sDataOut_beta.ImageGridAmp = zeros(length(sRois), length(selected_event_names)*sHRF.nComponnent);
+        sDataOut_beta.Std = zeros(length(sRois), length(selected_event_names)*sHRF.nComponnent, length(selected_event_names)*sHRF.nComponnent);
         sDataOut_beta.Time = 1:(length(selected_event_names)*sHRF.nComponnent);
         sDataOut_beta.Comment = sprintf('beta %s - %s', selected_event_names{iEvent}, data_type);
         sDataOut_beta.stats = [];
         sDataOut_beta.DisplayUnits = 'mumol.l-1';
         sDataOut_beta.SurfaceFile = sSubject.Surface(sSubject.iCortex).FileName;
-        sDataOut_beta(iEvent).Atlas =  sAtlas;
+        sDataOut_beta.Atlas =  sAtlas;
 
         for iRoi = 1:length(sRois)
 
@@ -142,17 +142,18 @@ function OutputFiles = Run(sProcess, sInputs)
             HRFs = compute_HRF(stats_fixed, sHRF, selected_event_names);
     
             for iEvent = 1:length(selected_event_names)
-                sDataOut(iEvent).ImageGridAmp(sRoi.Vertices, :) = repmat(mean(HRFs(iEvent).draw), length(sRoi.Vertices), 1);
-                sDataOut(iEvent).Std(sRoi.Vertices, :) = repmat(std(HRFs(iEvent).draw), length(sRoi.Vertices), 1);
+                sDataOut(iEvent).ImageGridAmp(iRoi, :) = mean(HRFs(iEvent).draw);
+                sDataOut(iEvent).Std(iRoi, :) = std(HRFs(iEvent).draw);
+
                 sDataOut(iEvent).Leff  =  HRFs(iEvent).nEff;
                 sDataOut(iEvent).nAvg   =  HRFs(iEvent).nEff;
             end
+            sDataOut_beta.ImageGridAmp(iRoi, :) = stats_fixed.beta';
+            sDataOut_beta.Std(iRoi, :, :) = stats_fixed.covb;
 
-            sDataOut_beta.ImageGridAmp(sRoi.Vertices, :) = repmat(stats_fixed.beta', length(sRoi.Vertices), 1);
-            sDataOut_beta.Std(sRoi.Vertices, :, :) = repmat(reshape(stats_fixed.covb, [1, size(stats_fixed.covb)]), length(sRoi.Vertices), 1, 1);
             sDataOut_beta.stats = [sDataOut_beta.stats, stats_fixed];
-            sDataOut_beta.Leff  =  stats_fixed.nEff;
-            sDataOut_beta.nAvg   =  stats_fixed.nEff;
+            sDataOut_beta.Leff  =  stats_fixed.nEff';
+            sDataOut_beta.nAvg   =  stats_fixed.nEff';
         end
 
         % Generate a new file name in the same folder
