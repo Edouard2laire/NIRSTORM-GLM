@@ -61,6 +61,11 @@ function OutputFiles = Run(sProcess, sInputs)
 
     OutputFiles = {};
 
+    if ~check_nirs_toolbox()
+        bst_error('NIRS-toolbox required');
+        return;
+    end
+
     %% Select events
     if isempty(sProcess.options.stim_events.Value)
          bst_error('No event selected');
@@ -78,6 +83,9 @@ function OutputFiles = Run(sProcess, sInputs)
 
     sAtlas = sCortex.Atlas(strcmp({sCortex.Atlas.Name}, atlas_name));
     sRois = cellfun(@(x)sAtlas.Scouts(strcmp({sAtlas.Scouts.Label}, x)), ROI_name);
+    
+    sAtlas.Name = 'GLM - Atlas';
+    sAtlas.Scouts = sRois;
 
     sFiles = {sInputs.FileName};
     data_types = {'HbO','HbR'};
@@ -100,6 +108,7 @@ function OutputFiles = Run(sProcess, sInputs)
             sDataOut(iEvent).ImageGridAmp = zeros(size(sCortex.Vertices, 1), length(sHRF.time));
             sDataOut(iEvent).Std = zeros(size(sCortex.Vertices, 1), length(sHRF.time));
             sDataOut(iEvent).Time = sHRF.time;
+            sDataOut(iEvent).Atlas =  sAtlas;
             sDataOut(iEvent).Comment = sprintf('HRF %s - %s', selected_event_names{iEvent}, data_type);
             sDataOut(iEvent).DisplayUnits = 'mumol.l-1';
             sDataOut(iEvent).SurfaceFile = sSubject.Surface(sSubject.iCortex).FileName;
@@ -114,6 +123,7 @@ function OutputFiles = Run(sProcess, sInputs)
         sDataOut_beta.stats = [];
         sDataOut_beta.DisplayUnits = 'mumol.l-1';
         sDataOut_beta.SurfaceFile = sSubject.Surface(sSubject.iCortex).FileName;
+        sDataOut_beta(iEvent).Atlas =  sAtlas;
 
         for iRoi = 1:length(sRois)
 
@@ -224,4 +234,44 @@ function HRFs = compute_HRF(stats, sHRF, eventNames)
         HRFs(iEvent).nEff = unique(stats.nEff(iReg)); 
     end
 
+end
+
+
+function succeeded = check_nirs_toolbox()
+% @========================================================================
+% check_nirs_toolbox Checks whether the NIRS toolbox is available in the
+% MATLAB path.
+% ========================================================================@
+
+num_try   = 3;
+succeeded = false;
+
+while num_try > 0 && ~succeeded
+
+    % Check whether required NIRS functions are accessible
+    succeeded = ~isempty(which('nirs.math.ar_fit')) && ...
+        ~isempty(which('nirs.math.ar_irls'));
+
+    if succeeded
+        return
+    end
+
+    num_try = num_try - 1;
+
+    if num_try == 0
+        break
+    end
+
+    % Ask the user to locate the NIRS toolbox
+    selpath = uigetdir(pwd, ...
+        'NIRS toolbox not found. Please select its root directory.');
+
+    % User cancelled directory selection
+    if isequal(selpath, 0)
+        return
+    end
+
+    % Add toolbox and subdirectories to MATLAB path
+    addpath(genpath(selpath));
+end
 end
