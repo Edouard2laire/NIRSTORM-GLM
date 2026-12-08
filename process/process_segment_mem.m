@@ -51,6 +51,11 @@ function sProcess = GetDescription()
     sProcess.options.sensortypes.Comment = 'Sensor types:&nbsp;&nbsp;&nbsp;&nbsp;';
     sProcess.options.sensortypes.Type    = 'text';
     sProcess.options.sensortypes.Value   = 'MEG, MEG MAG, MEG GRAD, EEG';
+
+    % === SCOUTS SELECTION ===
+    sProcess.options.scoutsel.Comment    = 'Constraint segmentation to FOV';
+    sProcess.options.scoutsel.Type       = 'scout_confirm';
+    sProcess.options.scoutsel.Value      = {};
 end
 
 %% ===== FORMAT COMMENT =====
@@ -75,6 +80,7 @@ function OutputFiles = Run(sProcess, sInputs)
     OPTIONS.MEMpaneloptions = sProcess.options.mem.Value.MEMpaneloptions;
     OPTIONS.DataTypes       = strsplit(strrep(sProcess.options.sensortypes.Value,' ',''), ',');
     OPTIONS.DisplayMessages = 0;
+    OPTIONS.FOV             = sProcess.options.scoutsel.Value;
 
     % Prepare input
     iStudies = [sInputs.iStudy];
@@ -183,6 +189,18 @@ function [OutputFiles, errMessage] = Compute(iStudies, iDatas, initOPTIONS)
         HeadModelFile   = sStudyChannel.HeadModel(sStudyChannel.iHeadModel).FileName;
         HeadModel       = LoadHeadModel(HeadModelFile);
 
+        % Load reference scout.
+        if ~isempty(initOPTIONS.FOV)        
+            atlas_name = initOPTIONS.FOV{1};
+            ROI_name = initOPTIONS.FOV{2}{1};
+
+            sCortex = in_tess_bst(HeadModel.SurfaceFile);
+    
+            sAtlas = sCortex.Atlas(strcmp({sCortex.Atlas.Name}, atlas_name));
+            sROI = sAtlas.Scouts(strcmp({sAtlas.Scouts.Label}, ROI_name));
+            HeadModel.GoodVertex = sROI.Vertices;
+        end
+
         % ===== Load NoiseCov file =====
         [NoiseCovMat, errMessage] = LoadNoiseCov(sStudyChannel.NoiseCov(1).FileName, GoodChannel);
         if ~isempty(errMessage)
@@ -211,6 +229,7 @@ function [OutputFiles, errMessage] = Compute(iStudies, iDatas, initOPTIONS)
             OPTIONS.optional.Baseline         = Baseline.Baseline;
             OPTIONS.optional.BaselineChannels = Baseline.BaselineChannels;
         end
+
         % Noise covariance
         if ~isempty(NoiseCovMat)
             OPTIONS.solver.NoiseCov =  NoiseCovMat.NoiseCov;
@@ -498,13 +517,13 @@ function [sAtlas, OPTIONS]   =  be_cmem_segment(obj, OPTIONS)
     OPTIONS.clustering.min_vertex = 10;
     [OPTIONS, obj]  = be_main_clustering(obj, OPTIONS);
 
-
+    
     %% ===== Convert clustering to Atlas ===== %%
-     sAtlas = cluster_to_atlas(OPTIONS.automatic.Comment, obj.CLS(:, 1));
+     sAtlas = cluster_to_atlas(OPTIONS.automatic.Comment, obj.iModS, obj.CLS(:, 1));
 end
 
 
-function sAtlas = cluster_to_atlas(atlasName, cls)
+function sAtlas = cluster_to_atlas(atlasName, iModS, cls)
 
     sAtlas = db_template('Atlas');
     sAtlas.Name = atlasName;
@@ -517,12 +536,8 @@ function sAtlas = cluster_to_atlas(atlasName, cls)
     for iRoi = 1:nROI
         
         sAtlas.Scouts(iRoi).Label = sprintf('Roi_%d', iRoi);
-        sAtlas.Scouts(iRoi).Vertices = find(cls == idCLS(iRoi));
+        sAtlas.Scouts(iRoi).Vertices = iModS(cls == idCLS(iRoi));
         sAtlas.Scouts(iRoi).Seed = sAtlas.Scouts(iRoi).Vertices(1);
-
-        if length( sAtlas.Scouts(iRoi).Vertices) < 3
-            disp('why')
-        end
         sAtlas.Scouts(iRoi).Color = [0, 0 , 0];
     end
 end
